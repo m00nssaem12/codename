@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>코드네임 온라인</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<!--
+  코드네임 온라인 (made by m00n)
+  ─ Firebase Realtime Database: codenamesRooms/{방코드}/s 에 게임 상태를 JSON 문자열로 저장
+  ─ 주소 끝에 ?mock 을 붙이면 Firebase 없이 같은 브라우저 여러 탭으로 테스트
+-->
+<style>
+:root{
+  --desk:#22362c; --desk2:#1a2a22; --manila:#e7d6a8; --manila2:#cdb984; --paper:#f4ecd6;
+  --ink:#24211b; --muted:#6b6352; --rule:#c9b88f;
+  --red:#b5302a; --blue:#26479a; --black:#26231f;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'IBM Plex Sans KR',system-ui,sans-serif;color:var(--ink);min-height:100vh;font-size:16px;
+  background-color:var(--desk);
+  background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:4px 4px}
+h1,h2,h3,h4{font-family:'Gowun Batang',serif;font-weight:700;margin:0}
+button{font-family:'IBM Plex Sans KR',sans-serif;font-weight:600;cursor:pointer;border:1.5px solid var(--ink);border-radius:4px;padding:8px 14px;font-size:15px;
+  background:var(--paper);color:var(--ink)}
+button:hover{background:#fffaf0}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.w:focus-visible{outline:3px solid #e0b33a;outline-offset:2px}
+button.primary{background:var(--ink);color:var(--paper)}
+button.primary:hover{background:#3a362e}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+button.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+button.sm{padding:4px 10px;font-size:13px}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,textarea,select{font-family:inherit;font-size:17px;padding:9px 11px;border-radius:4px;border:1.5px solid var(--rule);background:#fffdf6;color:var(--ink)}
+textarea{width:100%;font-size:15px;min-height:140px;line-height:1.6}
+a{color:var(--blue)}
+.hide{display:none!important}
+
+/* 첫 화면: 서류철 */
+#home{max-width:430px;margin:7vh auto;padding:34px 30px 26px;background:var(--manila);border-radius:3px 14px 3px 3px;position:relative;
+  box-shadow:0 18px 40px rgba(0,0,0,.45)}
+#home::before{content:'';position:absolute;top:-22px;left:0;width:150px;height:24px;background:var(--manila);border-radius:6px 10px 0 0}
+#home h1{font-size:52px;letter-spacing:-1px;line-height:1}
+#home .stampline{display:flex;gap:10px;margin:14px 0 6px}
+#home .sub{margin:0 0 22px;color:var(--muted);line-height:1.6}
+#home .row{display:flex;gap:8px;margin:10px 0}
+#home .row input{flex:1;min-width:0}
+#home .or{margin:20px 0 8px;color:var(--muted);font-size:14px;border-top:1px dashed var(--manila2);padding-top:14px}
+.credit{font-size:12px;color:var(--muted);margin-top:22px;text-align:right}
+
+#top{display:flex;align-items:center;gap:14px;padding:10px 18px;color:var(--paper);flex-wrap:wrap;border-bottom:1px solid rgba(255,255,255,.12)}
+#top .logo{font-family:'Gowun Batang',serif;font-weight:700;font-size:22px}
+#top .meta{font-size:14px;opacity:.75}
+#top .sp{flex:1}
+#top button{background:transparent;color:var(--paper);border-color:rgba(244,236,214,.5);padding:5px 12px;font-size:14px}
+#top button:hover{background:rgba(255,255,255,.08)}
+#app{padding:16px;max-width:1300px;margin:0 auto}
+
+/* 도장 */
+.stamp{display:inline-block;font-family:'Gowun Batang',serif;font-weight:700;border:3px solid currentColor;border-radius:3px;padding:2px 10px;
+  transform:rotate(-4deg);letter-spacing:2px;opacity:.88;mix-blend-mode:multiply;
+  -webkit-mask-image:radial-gradient(circle at 30% 40%,#000 55%,rgba(0,0,0,.65) 75%,#000 90%);}
+.stamp.r{color:var(--red)} .stamp.b{color:var(--blue)} .stamp.x{color:var(--black)} .stamp.n{color:#7d7462}
+
+/* 대기실 */
+.panel{background:var(--paper);border-radius:3px;padding:22px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.lobby{max-width:980px;margin:1vh auto}
+.lobbyhead{display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap;border-bottom:1.5px solid var(--ink);padding-bottom:14px}
+.code{font-family:'Gowun Batang',serif;font-weight:700;font-size:58px;letter-spacing:8px;line-height:1}
+.lobbyhead p{flex:1;margin:0;color:var(--muted);line-height:1.6;min-width:240px}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}
+.team{border-top:6px solid var(--tc);padding-top:10px}
+.team.r{--tc:var(--red)} .team.b{--tc:var(--blue)}
+.team h3{font-size:24px;color:var(--tc);margin-bottom:8px}
+.team .slot{padding:8px 0;border-bottom:1px dashed var(--rule)}
+.team .slot .k{font-weight:600}
+.team .slot .h{color:var(--muted);font-size:13px;margin-left:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;min-height:30px}
+.chip{background:#fffdf6;border:1px solid var(--rule);border-radius:3px;padding:3px 9px;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.chip.me{border-color:var(--ink);font-weight:600}
+.chip .host{font-size:11px;color:var(--muted)}
+.chip button{padding:0 5px;font-size:12px;border:none;background:none;color:var(--muted)}
+.team .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.extra{border-top:1px dashed var(--rule);padding-top:12px;line-height:1.8}
+.extra .note{font-size:13px;color:var(--muted)}
+.settings{margin-top:14px;border-top:1px dashed var(--rule);padding-top:12px}
+.settings summary{font-weight:600;cursor:pointer}
+.lobbyfoot{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:18px;flex-wrap:wrap}
+
+/* 게임 */
+.hud{display:flex;align-items:stretch;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.score{color:var(--paper);display:flex;align-items:baseline;gap:6px;padding:6px 14px;border-left:6px solid var(--tc);background:rgba(0,0,0,.22)}
+.score.r{--tc:#d8564c} .score.b{--tc:#6c8fe0}
+.score .n{font-family:'Gowun Batang',serif;font-weight:700;font-size:32px;line-height:1}
+.score .t{font-size:14px;opacity:.8}
+.score.turn{background:rgba(255,255,255,.1)}
+.score.turn .t::after{content:' 차례';font-weight:600;opacity:1;color:#f0d98a}
+.banner{flex:1;min-width:260px;background:var(--paper);padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:3px;line-height:1.5}
+.banner.mine{box-shadow:inset 0 0 0 3px var(--ink)}
+.giveclue{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%}
+.giveclue input{flex:1;min-width:140px}
+.cluebox{display:flex;justify-content:center;margin:0 0 14px}
+.clue{background:var(--paper);padding:8px 26px 10px;border-radius:3px;display:flex;align-items:baseline;gap:14px;border-bottom:5px solid var(--tc);box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.clue .cw{font-family:'Gowun Batang',serif;font-weight:700;font-size:36px}
+.clue .cn{font-family:'Gowun Batang',serif;font-size:28px;color:var(--tc)}
+.clue .ct{font-size:13px;color:var(--muted)}
+
+.main{display:grid;grid-template-columns:1fr 250px;gap:16px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.w{position:relative;aspect-ratio:1.6/1;background:var(--manila);border-radius:2px 2px 2px 10px;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 0 var(--manila2),0 6px 12px rgba(0,0,0,.35);padding:8px;user-select:none;overflow:hidden}
+.w::before{content:'';position:absolute;left:10%;right:10%;top:60%;border-top:1px solid rgba(80,60,20,.25)}
+.w .lab{font-family:'Gowun Batang',serif;font-weight:700;font-size:clamp(15px,2.2vw,32px);text-align:center;line-height:1.15;word-break:keep-all;position:relative;top:-6%}
+.w .lab.long{font-size:clamp(13px,1.7vw,25px)}
+.w.click{cursor:pointer}
+.w.click:hover{background:#efe0b6}
+/* 스파이마스터 정답 지도: 카드 위쪽 띠 */
+.w.k-r,.w.k-b,.w.k-x{box-shadow:inset 0 9px 0 var(--kc),0 2px 0 var(--manila2),0 6px 12px rgba(0,0,0,.35)}
+.w.k-r{--kc:var(--red)} .w.k-b{--kc:var(--blue)} .w.k-x{--kc:var(--black);background:#bfb08a}
+.w.k-r .lab{color:var(--red)} .w.k-b .lab{color:var(--blue)}
+/* 열린 카드: 팀 색 서류 위에 도장 */
+.w.open::before{display:none}
+.w.open .lab{position:absolute;bottom:6px;top:auto;font-size:clamp(11px,1.1vw,15px);font-weight:400;opacity:.85}
+.w.open .stamp{font-size:clamp(14px,1.9vw,26px);mix-blend-mode:normal;opacity:1;background:transparent;margin-bottom:12%}
+.w.open.o-r{background:var(--red)} .w.open.o-r .lab,.w.open.o-r .stamp{color:#f7e6d6}
+.w.open.o-b{background:var(--blue)} .w.open.o-b .lab,.w.open.o-b .stamp{color:#e3eaf8}
+.w.open.o-n{background:#cbbb92} .w.open.o-n .stamp{color:#6d6450}
+.w.open.o-x{background:#1f1c18} .w.open.o-x .lab,.w.open.o-x .stamp{color:#e8dcc0}
+.w.spyview.open{filter:grayscale(.3)}
+.votes{position:absolute;top:5px;right:6px;display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-end;max-width:85%}
+.votes span{background:var(--ink);color:var(--paper);font-size:11px;border-radius:2px;padding:1px 5px}
+.w.voted{box-shadow:0 0 0 3px var(--ink),0 6px 12px rgba(0,0,0,.35)}
+.w.armed{box-shadow:0 0 0 4px #e0b33a,0 6px 12px rgba(0,0,0,.35)}
+.w .pick{position:absolute;bottom:8px;left:0;right:0;display:flex;justify-content:center}
+.w .pick button{font-size:13px;padding:3px 14px}
+
+.side{display:flex;flex-direction:column;gap:12px}
+.box{background:var(--paper);border-radius:3px;padding:12px 14px;font-size:14px}
+.box h4{font-size:16px;margin-bottom:6px;padding-bottom:6px;border-bottom:1.5px solid var(--ink)}
+.cl{padding:5px 0;border-bottom:1px dashed var(--rule);display:flex;gap:8px;align-items:baseline;line-height:1.45}
+.cl:last-child{border-bottom:none}
+.cl .d{width:8px;height:8px;flex:none;transform:translateY(-1px)}
+.cl small{color:var(--muted);margin-left:auto;white-space:nowrap}
+.mem{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.mem .lead{font-weight:600}
+.big .grid{gap:16px}
+.big .w .lab{font-size:clamp(18px,2.7vw,42px)}
+.result{margin-bottom:16px;display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.result .stamp{font-size:40px;transform:rotate(-6deg)}
+.result p{margin:4px 0 0;color:var(--muted)}
+.result .acts{margin-left:auto;display:flex;gap:8px}
+
+.mbg{position:fixed;inset:0;background:rgba(15,22,18,.7);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
+.modal{background:var(--paper);border-radius:3px;padding:24px 26px;max-width:640px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.modal h3{font-size:26px;margin-bottom:12px}
+.modal h4{font-size:18px;margin:18px 0 6px}
+.rules{font-size:15px;line-height:1.75}
+.rules ul{padding-left:20px;margin:4px 0}
+.rules .note{border-left:3px solid var(--ink);padding:2px 12px;margin:10px 0;color:#3d392f}
+.modal .acts{display:flex;justify-content:flex-end;margin-top:16px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:11px 18px;border-radius:3px;font-size:15px;z-index:99;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+@media (max-width:900px){.main{grid-template-columns:1fr}.teams{grid-template-columns:1fr}.grid{gap:6px}.w{padding:4px}.w .stamp{letter-spacing:0;padding:1px 5px;border-width:2px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.keycard .kc{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:6px;background:#1f1d19;border:5px solid var(--start);border-radius:4px}
+.kk{aspect-ratio:1;border-radius:2px;background:#d8c9a2}
+.kk.r{background:var(--red)} .kk.b{background:var(--blue)} .kk.x{background:#000;box-shadow:inset 0 0 0 2px #888}
+.kk.done{opacity:.25}
+.kcnote{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+</style>
+</head>
+<body>
+
+<section id="home">
+  <h1>코드네임</h1>
+  <div class="stampline"><span class="stamp r">빨강 요원</span><span class="stamp b">파랑 요원</span></div>
+  <p class="sub">스파이마스터가 단어 하나로 힌트를 주면, 우리 팀 요원이 숨은 동료를 찾아냅니다. 두 팀으로 나눠 4명 이상 함께 해요.</p>
+  <div class="row"><input id="nameIn" maxlength="8" placeholder="내 이름" aria-label="내 이름"></div>
+  <div class="row"><button class="primary" id="btnCreate" style="flex:1">새 방 만들기</button></div>
+  <div class="or">방 코드를 받았다면</div>
+  <div class="row"><input id="codeIn" maxlength="4" placeholder="방 코드 4자리" aria-label="방 코드" style="text-transform:uppercase"><button id="btnJoin">입장하기</button></div>
+  <div class="row"><button data-a="rules" style="flex:1">규칙 보기</button></div>
+  <div class="credit">made by m00n</div>
+</section>
+
+<section id="gameWrap" class="hide">
+  <div id="top">
+    <span class="logo">코드네임</span>
+    <span class="meta" id="topCode"></span>
+    <span class="meta" id="topRole"></span>
+    <span class="sp"></span>
+    <button data-a="rules">규칙</button>
+    <button data-a="home">나가기</button>
+  </div>
+  <div id="app"></div>
+</section>
+
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+/* ===================== Firebase 설정 ===================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDUCBp-xNRG3O96DfeYNwR7VCuUhVLv1i8",
+  authDomain: "bomb-36c1e.firebaseapp.com",
+  databaseURL: "https://bomb-36c1e-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "bomb-36c1e",
+  storageBucket: "bomb-36c1e.firebasestorage.app",
+  messagingSenderId: "773954600640",
+  appId: "1:773954600640:web:ac0745dcb1a55fbda07725"
+};
+const ROOT = 'codenamesRooms';
+
+/* ===================== 기본 단어 (초등 고학년용) ===================== */
+const DEFAULT_WORDS = `사과 바나나 포도 수박 딸기 감자 고구마 당근 양파 김치 라면 피자 햄버거 떡볶이 김밥 우유 치즈 빵 케이크 사탕
+초콜릿 아이스크림 꿀 소금 설탕 달걀 쌀 국수 만두 호떡 강아지 고양이 토끼 호랑이 사자 코끼리 기린 원숭이 곰 여우
+늑대 판다 펭귄 독수리 비둘기 닭 오리 거북 개구리 뱀 상어 고래 문어 오징어 게 새우 나비 벌 개미 거미
+모기 공룡 용 유니콘 학교 교실 칠판 연필 지우개 공책 가방 책상 의자 시계 컴퓨터 휴대폰 텔레비전 냉장고 세탁기 침대
+베개 이불 거울 칫솔 수건 우산 신발 모자 안경 장갑 목도리 단추 바지 치마 양말 반지 왕관 가면 지갑 열쇠
+자물쇠 상자 풍선 인형 로봇 공 줄넘기 자전거 자동차 버스 기차 지하철 비행기 배 로켓 헬리콥터 트럭 택시 구급차 소방차
+경찰 의사 간호사 선생님 요리사 농부 어부 화가 가수 배우 군인 소방관 우주인 탐정 해적 마법사 왕 공주 기사 닌자
+산 바다 강 호수 섬 사막 숲 동굴 화산 폭포 하늘 구름 비 눈 바람 번개 무지개 태양 달 별
+지구 우주 행성 블랙홀 은하수 봄 여름 가을 겨울 아침 밤 꿈 그림자 거품 얼음 불 물 흙 돌 모래
+나무 꽃 잎 씨앗 뿌리 버섯 선인장 장미 해바라기 벚꽃 병원 은행 시장 도서관 박물관 공원 놀이터 수영장 경찰서 우체국
+영화관 동물원 놀이공원 공항 항구 다리 탑 성 궁전 피라미드 축구 야구 농구 배구 수영 태권도 스키 줄다리기 달리기 체조
+피아노 기타 드럼 바이올린 나팔 북 노래 춤 그림 사진 편지 일기 지도 보물 해골 유령 괴물 외계인 좀비 천사
+도깨비 거인 마녀 요정 미로 퍼즐 주사위 카드 체스 바둑 돈 동전 금 다이아몬드 거울 망원경 현미경 자석 전구 배터리
+안테나 레이저 시간 기억 비밀 약속 행운 선물 생일 파티 결혼 여행 캠핑 소풍 운동회 방학 숙제 시험 급식 졸업
+번개 태풍 지진 홍수 온도 그물 사다리 망치 톱 가위 풀 테이프 붓 물감 크레파스 종이 비누 향수 소리 냄새`
+  .split(/\s+/).filter(Boolean);
+DEFAULT_WORDS.splice(0, DEFAULT_WORDS.length, ...new Set(DEFAULT_WORDS));
+
+/* ===================== 유틸 ===================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function rid(n=8){ const c='abcdefghijkmnpqrstuvwxyz23456789'; let s=''; for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
+function roomCode(){ const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+let toastT;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),2600); }
+const QS = new URLSearchParams(location.search);
+const MOCK = QS.has('mock');
+const TEAM = {r:{name:'빨강', c:'#d9483b'}, b:{name:'파랑', c:'#2f6fd0'}};
+const other = t => t === 'r' ? 'b' : 'r';
+function parseWords(text){ return [...new Set(String(text||'').split(/[\s,，、\/]+/).map(w=>w.trim()).filter(w=>w && w.length<=10))]; }
+
+const STAMP = {r:'빨강 요원', b:'파랑 요원', n:'시민', x:'암살자'};
+const stampHTML = (k, rot) => `<span class="stamp ${k}" style="transform:rotate(${rot}deg)">${STAMP[k]}</span>`;
+function agentSVG(kind){
+  if(kind === 'x') return `<svg viewBox="0 0 60 60"><circle cx="30" cy="26" r="17" fill="#eee"/><circle cx="23" cy="24" r="5" fill="#111"/><circle cx="37" cy="24" r="5" fill="#111"/>
+    <path d="M27 31 L30 35 L33 31Z" fill="#111"/><rect x="20" y="40" width="20" height="9" rx="2" fill="#eee"/><path d="M25 40v9M30 40v9M35 40v9" stroke="#111" stroke-width="1.5"/></svg>`;
+  if(kind === 'n') return `<svg viewBox="0 0 60 60"><circle cx="30" cy="22" r="12" fill="#f6d7b0" stroke="#8a6a45" stroke-width="2"/><path d="M12 56 Q14 36 30 36 Q46 36 48 56Z" fill="#9b8a6c" stroke="#6a5b42" stroke-width="2"/>
+    <circle cx="26" cy="21" r="1.8" fill="#333"/><circle cx="34" cy="21" r="1.8" fill="#333"/><path d="M26 27 h8" stroke="#333" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  const c = kind === 'r' ? '#7d1f17' : '#123468';
+  return `<svg viewBox="0 0 60 60"><path d="M12 56 Q13 36 30 36 Q47 36 48 56Z" fill="#222"/><path d="M27 36 L30 50 L33 36Z" fill="#fff"/><path d="M29 38 L30 47 L31 38Z" fill="${c}"/>
+    <circle cx="30" cy="23" r="11" fill="#f6d7b0"/><path d="M15 17 Q30 2 45 17 Z" fill="#222"/><rect x="12" y="15" width="36" height="4" rx="2" fill="#222"/>
+    <rect x="21" y="20" width="8" height="5" rx="2" fill="#111"/><rect x="31" y="20" width="8" height="5" rx="2" fill="#111"/><path d="M29 22h2" stroke="#111" stroke-width="1.5"/>
+    <path d="M26 29 q4 2 8 0" fill="none" stroke="#7a4a2a" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+}
+
+/* ===================== DB ===================== */
+const DB = (() => {
+  if(MOCK){
+    const L = {}; const key = c => 'cnm_mock_'+c;
+    const read = c => { try{ const v = localStorage.getItem(key(c)); return v ? JSON.parse(v) : null; }catch(e){ return null; } };
+    window.addEventListener('storage', e => { if(!e.key || !e.key.startsWith('cnm_mock_')) return; const c = e.key.slice(9); (L[c]||[]).forEach(cb => cb(read(c))); });
+    return {
+      listen(c, cb){ (L[c]=L[c]||[]).push(cb); setTimeout(()=>cb(read(c)),0); return ()=>{ L[c]=(L[c]||[]).filter(x=>x!==cb); }; },
+      async tx(c, fn){ const nx = fn(read(c)); if(nx===undefined) return false; localStorage.setItem(key(c), JSON.stringify(nx)); (L[c]||[]).forEach(cb=>cb(nx)); return true; }
+    };
+  }
+  if(typeof firebase === 'undefined') return null;
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const db = firebase.database();
+  const ref = c => db.ref(ROOT+'/'+c+'/s');
+  return {
+    listen(c, cb){ const r = ref(c); const h = snap => { const v = snap.val(); cb(v ? JSON.parse(v) : null); }; r.on('value', h); return () => r.off('value', h); },
+    tx(c, fn){ return new Promise((res, rej) => { ref(c).transaction(cur => { const nx = fn(cur ? JSON.parse(cur) : null); if(nx === undefined) return; return JSON.stringify(nx); }, (err, ok) => err ? rej(err) : res(ok), false); }); }
+  };
+})();
+
+/* ===================== 규칙 ===================== */
+function need(c, msg){ if(!c) throw new Error(msg); }
+function P(s, id){ return s.players.find(p => p.id === id); }
+function addLog(s, t){ s.log = s.log || []; s.log.unshift(t); if(s.log.length > 40) s.log.length = 40; }
+const jong = w => { const c = String(w).charCodeAt(String(w).length-1); return c >= 0xAC00 && c <= 0xD7A3 && (c-0xAC00)%28 !== 0; };
+const J = (w, a, b) => w + (jong(w) ? a : b);
+const leftOf = (s, t) => s.key.filter((k,i) => k === t && !s.open[i]).length;
+
+function newBoard(s){
+  const pool = (s.words && s.words.length >= 25) ? s.words : DEFAULT_WORDS;
+  s.board = shuffle(pool).slice(0, 25);
+  const first = Math.random() < .5 ? 'r' : 'b';
+  s.first = first;
+  s.key = shuffle([...Array(first==='r'?9:8).fill('r'), ...Array(first==='b'?9:8).fill('b'), ...Array(7).fill('n'), 'x']);
+  s.open = Array(25).fill(false);
+  s.turn = first; s.stage = 'clue'; s.clue = null; s.guesses = 0; s.votes = {};
+  s.clues = []; s.winner = null; s.reason = ''; s.phase = 'play'; s.log = [];
+  addLog(s, `${TEAM[first].name} 팀이 먼저 시작해요 (요원 9명).`);
+}
+
+function canGuess(s, p){
+  if(!p || s.phase !== 'play' || s.stage !== 'guess') return false;
+  if(p.role === 'board') return true;
+  return p.team === s.turn && p.role === 'op';
+}
+
+function endTurn(s, why){
+  s.turn = other(s.turn); s.stage = 'clue'; s.clue = null; s.guesses = 0; s.votes = {};
+  if(why) addLog(s, why);
+}
+
+function reduce(s, type, a, me){
+  const meP = P(s, me);
+  switch(type){
+    case 'join': {
+      if(meP){ meP.name = a.name; break; }
+      need(s.players.length < 40, '방이 가득 찼어요');
+      s.players.push({id:me, name:a.name, team:null, role:'op'});
+      break;
+    }
+    case 'leave': {
+      s.players = s.players.filter(p => p.id !== me);
+      if(s.host === me && s.players.length) s.host = s.players[0].id;
+      break;
+    }
+    case 'kick': need(s.host === me, '방장만 할 수 있어요'); s.players = s.players.filter(p => p.id !== a.id); break;
+    case 'seat': { // 팀·역할 고르기 (로비에서, 또는 방장이 다른 사람을 옮김)
+      const target = a.id && s.host === me ? P(s, a.id) : meP;
+      need(target, '참가자가 아니에요');
+      need(s.phase === 'lobby' || s.host === me || target.team === null, '게임 중에는 방장만 자리를 바꿀 수 있어요');
+      if(a.role === 'board'){ target.team = null; target.role = 'board'; }
+      else { need(a.team === 'r' || a.team === 'b', '팀을 골라 주세요'); target.team = a.team; target.role = a.role === 'spy' ? 'spy' : 'op'; }
+      break;
+    }
+    case 'shuffleTeams': {
+      need(s.host === me && s.phase === 'lobby', '방장만 할 수 있어요');
+      const ps = shuffle(s.players.filter(p => p.role !== 'board'));
+      ps.forEach((p,i) => { p.team = i % 2 ? 'b' : 'r'; p.role = 'op'; });
+      ['r','b'].forEach(t => { const f = ps.find(p => p.team === t); if(f) f.role = 'spy'; });
+      break;
+    }
+    case 'words': {
+      need(s.host === me && s.phase === 'lobby', '방장만 바꿀 수 있어요');
+      const w = parseWords(a.text);
+      need(!a.text || w.length >= 25, `단어가 25개 이상 있어야 해요 (지금 ${w.length}개)`);
+      s.words = a.text ? w.slice(0, 400) : null;
+      break;
+    }
+    case 'start': {
+      need(s.host === me, '방장만 시작할 수 있어요');
+      ['r','b'].forEach(t => need(s.players.some(p => p.team === t && p.role === 'spy'), `${TEAM[t].name} 팀 스파이마스터가 필요해요`));
+      const hasBoard = s.players.some(p => p.role === 'board');
+      ['r','b'].forEach(t => need(hasBoard || s.players.some(p => p.team === t && p.role === 'op'), `${TEAM[t].name} 팀 요원이 필요해요 (또는 전자칠판 화면)`));
+      newBoard(s);
+      break;
+    }
+    case 'toLobby': need(s.host === me, '방장만 할 수 있어요'); s.phase = 'lobby'; break;
+    case 'clue': {
+      need(s.phase === 'play' && s.stage === 'clue', '지금은 힌트를 줄 때가 아니에요');
+      need(meP && meP.role === 'spy' && meP.team === s.turn, '우리 팀 스파이마스터만 힌트를 줄 수 있어요');
+      const w = String(a.word||'').trim();
+      need(w && w.length <= 12 && !/\s/.test(w), '힌트는 띄어쓰기 없는 한 단어로 적어 주세요');
+      need(!s.board.some((b,i) => !s.open[i] && (b === w || b.includes(w) || w.includes(b))), '판에 있는 단어(또는 그 일부)는 힌트로 쓸 수 없어요');
+      const n = a.num === 'inf' ? 'inf' : Math.max(0, Math.min(9, parseInt(a.num,10)||0));
+      s.clue = {word:w, num:n, team:s.turn}; s.stage = 'guess'; s.guesses = 0; s.votes = {};
+      s.clues.push({team:s.turn, word:w, num:n, got:0});
+      addLog(s, `${TEAM[s.turn].name} 팀 힌트: "${w}" ${n==='inf'?'∞':n}`);
+      break;
+    }
+    case 'vote': {
+      need(canGuess(s, meP) && meP.role === 'op', '지금은 고를 수 없어요');
+      const i = a.i; need(i >= 0 && i < 25 && !s.open[i], '이미 열린 카드예요');
+      Object.keys(s.votes).forEach(k => { s.votes[k] = (s.votes[k]||[]).filter(x => x !== me); if(!s.votes[k].length) delete s.votes[k]; });
+      if(!a.off){ (s.votes[i] = s.votes[i] || []).push(me); }
+      break;
+    }
+    case 'reveal': {
+      need(canGuess(s, meP), '지금은 카드를 열 수 없어요');
+      const i = a.i; need(i >= 0 && i < 25 && !s.open[i], '이미 열린 카드예요');
+      s.open[i] = true; s.votes = {}; s.guesses++;
+      const k = s.key[i], t = s.turn, w = s.board[i];
+      const last = s.clues[s.clues.length-1];
+      if(k === 'x'){ s.winner = other(t); s.reason = `${TEAM[t].name} 팀이 암살자 "${w}"${jong(w)?'을':'를'} 골랐어요!`; s.phase = 'over'; addLog(s, s.reason); break; }
+      if(k === t){
+        if(last) last.got++;
+        addLog(s, `${TEAM[t].name} 팀이 "${w}" 요원을 찾았어요.`);
+        if(leftOf(s, t) === 0){ s.winner = t; s.reason = `${TEAM[t].name} 팀이 요원을 모두 찾았어요!`; s.phase = 'over'; addLog(s, s.reason); break; }
+        const max = s.clue.num === 'inf' || s.clue.num === 0 ? 99 : s.clue.num + 1;
+        if(s.guesses >= max) endTurn(s, `${TEAM[t].name} 팀이 고를 수 있는 만큼 다 골랐어요.`);
+        break;
+      }
+      if(k === other(t)){
+        addLog(s, `"${w}"${jong(w)?'은':'는'} ${TEAM[other(t)].name} 팀 요원이었어요!`);
+        if(leftOf(s, other(t)) === 0){ s.winner = other(t); s.reason = `${TEAM[t].name} 팀이 ${TEAM[other(t)].name} 팀의 마지막 요원을 열어 줬어요!`; s.phase = 'over'; addLog(s, s.reason); break; }
+        endTurn(s, `${TEAM[other(t)].name} 팀 차례예요.`);
+        break;
+      }
+      endTurn(s, `"${w}"${jong(w)?'은':'는'} 시민이었어요. ${TEAM[other(t)].name} 팀 차례예요.`);
+      break;
+    }
+    case 'pass': {
+      need(canGuess(s, meP), '지금은 할 수 없어요');
+      need(s.guesses >= 1, '적어도 한 장은 골라야 해요');
+      endTurn(s, `${TEAM[s.turn].name} 팀이 차례를 넘겼어요. ${TEAM[other(s.turn)].name} 팀 차례예요.`);
+      break;
+    }
+    default: throw new Error('알 수 없는 동작');
+  }
+  return s;
+}
+
+/* ===================== 접속 ===================== */
+let me = QS.get('pid') || lsGet('cnm_pid');
+if(!me){ me = rid(); lsSet('cnm_pid', me); }
+let room = null, S = null, unlisten = null, joined = false;
+let armed = null, showRules = false, wordsDraft = null, clueDraft = {word:'', num:'1'};
+
+async function act(type, a = {}){
+  if(!DB || !room) return;
+  let err = null;
+  try{
+    await DB.tx(room, st => {
+      err = null;
+      if(!st){ err = '방을 찾을 수 없어요'; return; }
+      try{ const s = JSON.parse(JSON.stringify(st)); reduce(s, type, a, me); s.ver = (s.ver||0) + 1; s.ts = Date.now(); return s; }
+      catch(e){ err = e.message; return; }
+    });
+  }catch(e){ err = '연결 오류: ' + e.message; }
+  if(err) toast(err);
+  return !err;
+}
+
+function enterRoom(code){
+  room = code; joined = false; S = null; armed = null;
+  history.replaceState(null, '', location.pathname + '?' + (MOCK?'mock&':'') + (QS.get('pid')?'pid='+QS.get('pid')+'&':'') + 'room=' + code);
+  if(unlisten) unlisten();
+  unlisten = DB.listen(code, st => {
+    if(!st){ if(!S){ toast('없는 방이에요. 코드를 확인해 주세요.'); goHome(); } return; }
+    const prevStage = S && (S.stage + S.turn);
+    S = st;
+    if(!joined){ joined = true; if(!P(S, me)) act('join', {name: myName()}); }
+    if(prevStage !== S.stage + S.turn) armed = null;
+    if(armed != null && S.open && S.open[armed]) armed = null;
+    render();
+  });
+  $('#home').classList.add('hide'); $('#gameWrap').classList.remove('hide');
+  $('#app').innerHTML = '<div class="panel lobby">연결 중…</div>';
+}
+function goHome(){
+  if(unlisten) unlisten(); unlisten = null; room = null; S = null;
+  history.replaceState(null, '', location.pathname + (MOCK ? '?mock' + (QS.get('pid')?'&pid='+QS.get('pid'):'') : ''));
+  $('#gameWrap').classList.add('hide'); $('#home').classList.remove('hide'); renderModal();
+}
+function myName(){ return ($('#nameIn').value.trim() || lsGet('cnm_name') || '요원').slice(0, 8); }
+
+async function createRoom(){
+  if(!DB) return toast('Firebase에 연결할 수 없어요');
+  const name = $('#nameIn').value.trim(); if(!name) return toast('이름을 먼저 적어 주세요');
+  lsSet('cnm_name', name);
+  for(let t=0;t<6;t++){
+    const code = roomCode(); let ok = false;
+    try{ ok = await DB.tx(code, cur => { if(cur && cur.ts && Date.now() - cur.ts < 6*3600*1000) return; return {phase:'lobby', host:me, players:[{id:me, name, team:null, role:'op'}], words:null, log:[], ver:1, ts:Date.now()}; }); }
+    catch(e){ return toast('연결 오류: ' + e.message); }
+    if(ok){ enterRoom(code); return; }
+  }
+  toast('방을 만들지 못했어요. 다시 시도해 주세요.');
+}
+function joinRoom(){
+  if(!DB) return toast('Firebase에 연결할 수 없어요');
+  const name = $('#nameIn').value.trim(), code = $('#codeIn').value.trim().toUpperCase();
+  if(!name) return toast('이름을 먼저 적어 주세요');
+  if(!/^[A-Z0-9]{4}$/.test(code)) return toast('방 코드 4자리를 적어 주세요');
+  lsSet('cnm_name', name); enterRoom(code);
+}
+
+/* ===================== 화면 ===================== */
+const roleName = p => !p ? '관전 중' : p.role === 'board' ? '전자칠판 화면' : !p.team ? '팀 미정' : `${TEAM[p.team].name} 팀 ${p.role==='spy'?'스파이마스터':'요원'}`;
+
+function render(){
+  if(!S) return;
+  const mp = P(S, me);
+  $('#topCode').textContent = '방 ' + room;
+  $('#topRole').textContent = roleName(mp);
+  if(S.phase === 'lobby') $('#app').innerHTML = renderLobby();
+  else renderGame();
+  renderModal();
+}
+
+function chip(p){
+  const isHost = S.host === me;
+  return `<span class="chip ${p.id===me?'me':''}">${esc(p.name)}${p.id===S.host?'<span class="host">방장</span>':''}${isHost && p.id!==me ? `<button data-a="kick" data-id="${p.id}" aria-label="${esc(p.name)} 내보내기">✕</button>`:''}</span>`;
+}
+
+function renderLobby(){
+  const isHost = S.host === me;
+  const team = t => {
+    const spies = S.players.filter(p => p.team === t && p.role === 'spy');
+    const ops = S.players.filter(p => p.team === t && p.role === 'op');
+    return `<div class="team ${t}"><h3>${TEAM[t].name} 팀</h3>
+      <div class="slot"><span class="k">스파이마스터</span><span class="h">정답 지도를 보고 힌트를 줘요</span><div class="chips">${spies.map(chip).join('') || '<span class="h" style="margin:0">아직 없음 · 1명 필요</span>'}</div></div>
+      <div class="slot"><span class="k">요원</span><span class="h">힌트를 듣고 카드를 골라요</span><div class="chips">${ops.map(chip).join('')}</div></div>
+      <div class="acts"><button class="${t==='r'?'red':'blue'}" data-a="seat" data-team="${t}" data-role="spy">스파이마스터 하기</button><button data-a="seat" data-team="${t}" data-role="op">요원 하기</button></div></div>`;
+  };
+  const un = S.players.filter(p => !p.team && p.role !== 'board');
+  const boards = S.players.filter(p => p.role === 'board');
+  const link = location.origin + location.pathname + '?room=' + room;
+  const nWords = S.words ? S.words.length : DEFAULT_WORDS.length;
+  if(wordsDraft === null) wordsDraft = S.words ? S.words.join(' ') : '';
+  return `<div class="panel lobby">
+    <div class="lobbyhead"><div><div style="color:var(--muted);font-size:14px">방 코드</div><div class="code">${room}</div></div>
+      <p>친구들에게 방 코드를 알려 주세요. <a href="#" data-a="copy" data-link="${esc(link)}">입장 링크 복사</a><br>팀마다 스파이마스터가 1명씩 있어야 시작할 수 있어요.</p></div>
+    <div class="teams">${team('r')}${team('b')}</div>
+    <div class="extra">팀을 아직 안 고른 사람: ${un.map(chip).join(' ') || '없음'}<br>
+      전자칠판 화면: ${boards.map(chip).join(' ') || '없음'} <button class="sm" data-a="seat" data-role="board">이 기기를 전자칠판 화면으로</button>
+      <div class="note">전자칠판 화면에는 정답 지도 없이 단어판만 크게 나와요. 반 전체가 할 때는 요원 대신 칠판에서 카드를 열 수 있어요.</div></div>
+    ${isHost ? `<details class="settings"><summary>단어 바꾸기 (지금 ${S.words?'직접 넣은 단어':'기본 단어'} ${nWords}개)</summary>
+      <div class="note" style="color:var(--muted);font-size:14px;margin:6px 0">수업 어휘로 바꿀 수 있어요. 띄어쓰기·쉼표·줄바꿈으로 나눠 25개 이상 적어 주세요. 비우고 저장하면 기본 단어로 돌아가요.</div>
+      <textarea id="wordsIn" placeholder="예) 광합성 뿌리 줄기 잎 꽃 열매 씨앗">${esc(wordsDraft)}</textarea>
+      <div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="sm" data-a="saveWords">단어 저장</button></div></details>` : ''}
+    <div class="lobbyfoot">
+      ${S.winner ? `<span style="color:var(--muted);margin-right:auto">지난 판은 ${TEAM[S.winner].name} 팀이 이겼어요.</span>`:''}
+      ${isHost ? `<button data-a="shuffleTeams">팀 랜덤 배정</button><button class="primary" data-a="start" style="font-size:17px;padding:10px 26px">게임 시작</button>` : `<span>방장이 게임을 시작하면 바로 넘어가요.</span>`}
+    </div>
+  </div>`;
+}
+
+function renderGame(){
+  const mp = P(S, me);
+  const isSpy = mp && mp.role === 'spy';
+  const isBoard = mp && mp.role === 'board';
+  const myGuess = canGuess(S, mp);
+  const over = S.phase === 'over';
+  const t = S.turn;
+
+  const score = tt => `<div class="score ${tt} ${!over && t===tt?'turn':''}"><span class="n">${leftOf(S, tt)}</span><span class="t">${TEAM[tt].name} 팀 남은 요원</span></div>`;
+  let ban = '', mine = false;
+  if(over){
+    ban = `${TEAM[S.winner].name} 팀이 이겼어요. ${esc(S.reason)}`;
+  } else if(S.stage === 'clue'){
+    if(isSpy && mp.team === t){
+      mine = true;
+      ban = `<div class="giveclue"><span>힌트를 보내세요</span>
+        <input id="clueWord" maxlength="12" placeholder="한 단어" aria-label="힌트 단어" value="${esc(clueDraft.word)}">
+        <select id="clueNum" aria-label="관련 요원 수">${['0','1','2','3','4','5','6','7','8','9','inf'].map(v=>`<option value="${v}" ${clueDraft.num===v?'selected':''}>${v==='inf'?'∞':v}</option>`).join('')}</select>
+        <button class="primary" data-a="clue">힌트 보내기</button></div>`;
+    } else ban = `${TEAM[t].name} 팀 스파이마스터가 힌트를 고르고 있어요.`;
+  } else {
+    const c = S.clue;
+    const max = c.num === 'inf' || c.num === 0 ? '제한 없이' : `최대 ${c.num + 1}장`;
+    if(myGuess){
+      mine = true;
+      ban = isBoard ? `${TEAM[t].name} 팀이 고른 카드를 누른 뒤 열기를 누르세요. ${max} 고를 수 있어요. (지금 ${S.guesses}장)`
+                    : `카드를 누르면 팀원에게 내 선택이 보여요. 정했으면 열기를 누르세요. ${max} 고를 수 있어요. (지금 ${S.guesses}장)`;
+      ban += ` <button data-a="pass" ${S.guesses>=1?'':'disabled'}>차례 넘기기</button>`;
+    } else ban = `${TEAM[t].name} 팀 요원들이 카드를 고르고 있어요. (${max})`;
+  }
+  const clueBox = !over && S.stage === 'guess' && S.clue
+    ? `<div class="cluebox"><div class="clue" style="--tc:${S.clue.team==='r'?'var(--red)':'var(--blue)'}"><span class="ct">${TEAM[S.clue.team].name} 팀 힌트</span><span class="cw">${esc(S.clue.word)}</span><span class="cn">${S.clue.num==='inf'?'∞':S.clue.num}</span></div></div>` : '';
+
+  const showKey = isSpy || over;
+  const cells = S.board.map((w, i) => {
+    const k = S.key[i], open = S.open[i];
+    const votes = (S.votes && S.votes[i]) || [];
+    const names = votes.map(id => { const p = P(S, id); return p ? esc(p.name) : ''; });
+    const cls = ['w'];
+    if(open){ cls.push('open', 'o-'+k); if(isSpy && !over) cls.push('spyview'); }
+    else if(showKey){ if(k !== 'n') cls.push('k-'+k); }
+    const clickable = !open && !over && myGuess;
+    if(clickable) cls.push('click');
+    if(votes.includes(me)) cls.push('voted');
+    if(armed === i) cls.push('armed');
+    const long = w.length >= 5 ? 'long' : '';
+    const pickBtn = clickable && (votes.includes(me) || (isBoard && armed === i))
+      ? `<div class="pick"><button class="primary" data-a="reveal" data-i="${i}">열기</button></div>` : '';
+    return `<div class="${cls.join(' ')}" ${clickable?`data-a="tap" data-i="${i}"`:''}>
+      ${open ? stampHTML(k, ((i*37)%11)-7) : ''}${names.length?`<div class="votes">${names.map(n=>`<span>${n}</span>`).join('')}</div>`:''}
+      <div class="lab ${long}">${esc(w)}</div>${pickBtn}</div>`;
+  }).join('');
+
+  const clueList = (S.clues||[]).slice().reverse().map(c => `<div class="cl"><span class="d" style="background:${c.team==='r'?'var(--red)':'var(--blue)'}"></span><b>${esc(c.word)}</b> ${c.num==='inf'?'∞':c.num}<small>${c.got}장 맞힘</small></div>`).join('') || '<div style="color:var(--muted)">첫 힌트를 기다리는 중</div>';
+  const members = tt => S.players.filter(p => p.team === tt).sort((a,b) => (a.role==='spy'?0:1)-(b.role==='spy'?0:1)).map(p => `<span class="chip ${p.id===me?'me':''} ${p.role==='spy'?'lead':''}">${esc(p.name)}${p.role==='spy'?' <span class="host">스파이마스터</span>':''}</span>`).join('');
+  const hostBtns = S.host === me && !over ? `<div class="box"><h4>방장 메뉴</h4><button class="sm" data-a="toLobby">대기실로 돌아가 팀 다시 짜기</button></div>` : '';
+  const keycard = isSpy ? `<div class="box keycard"><h4>정답 지도</h4><div class="kc" style="--start:${S.first==='r'?'var(--red)':'var(--blue)'}">${S.key.map((k,i)=>`<span class="kk ${k} ${S.open[i]?'done':''}" title="${esc(S.board[i])}"></span>`).join('')}</div>
+      <div class="kcnote">테두리 색 팀이 먼저 시작해요. 이미 열린 칸은 흐리게 보여요. 이 화면을 다른 팀에게 보여 주지 마세요.</div></div>` : '';
+  const side = `<div class="side">
+      ${keycard}
+      <div class="box"><h4>힌트 기록</h4>${clueList}</div>
+      <div class="box"><h4>팀</h4><div style="color:var(--red);font-weight:600;font-size:13px">빨강</div><div class="mem">${members('r')}</div><div style="color:var(--blue);font-weight:600;font-size:13px">파랑</div><div class="mem">${members('b')}</div></div>
+      ${hostBtns}
+      <div class="box"><h4>진행 기록</h4>${(S.log||[]).slice(0,8).map(x=>`<div class="cl">${esc(x)}</div>`).join('')}</div></div>`;
+
+  const resultBox = over ? `<div class="panel result"><span class="stamp ${S.winner}">${TEAM[S.winner].name} 팀 승리</span>
+    <div><h2 style="font-size:24px">${esc(S.reason)}</h2><p>이제 모든 카드의 정체가 보여요. 색 띠가 있는 카드가 각 팀 요원이에요.</p></div>
+    ${S.host===me?'<div class="acts"><button class="primary" data-a="start">같은 팀으로 새 판</button><button data-a="toLobby">팀 다시 짜기</button></div>':''}</div>` : '';
+
+  const keepFocus = document.activeElement && document.activeElement.id === 'clueWord';
+  $('#app').innerHTML = `${resultBox}<div class="hud">${score('r')}${score('b')}<div class="banner ${mine?'mine':''}">${ban}</div></div>${clueBox}
+    <div class="main ${isBoard?'big':''}"><div class="grid">${cells}</div>${side}</div>`;
+  if(keepFocus){ const el = $('#clueWord'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+
+function renderModal(){ $('#modal').innerHTML = showRules ? rulesHTML() : ''; }
+function rulesHTML(){
+  return `<div class="mbg" data-a="closeRulesBg"><div class="modal rules" role="dialog" aria-label="규칙">
+    <h3>코드네임 규칙</h3>
+    <p>빨강 팀과 파랑 팀이 겨뤄요. 단어 25개 뒤에 숨은 우리 팀 요원을 먼저 모두 찾는 팀이 이겨요.</p>
+    <p>단어 뒤에는 <span class="stamp r" style="font-size:13px">빨강 요원</span> 8~9명, <span class="stamp b" style="font-size:13px">파랑 요원</span> 8~9명, <span class="stamp n" style="font-size:13px">시민</span> 7명, <span class="stamp x" style="font-size:13px">암살자</span> 1명이 숨어 있어요. 먼저 시작하는 팀이 9명이에요.</p>
+    <h4>역할</h4>
+    <ul><li><b>스파이마스터</b>는 정답 지도를 보고 한 단어와 숫자로 힌트를 줘요. 예를 들어 "과일 3"은 과일과 관련된 우리 요원이 3명이라는 뜻이에요.</li>
+      <li><b>요원</b>은 힌트를 듣고 단어 카드를 골라 열어요.</li></ul>
+    <h4>카드를 열면</h4>
+    <ul><li>우리 팀 요원이면 계속 고를 수 있어요. 힌트 숫자보다 1장 더까지 열 수 있어요.</li>
+      <li>시민이면 차례가 끝나요.</li>
+      <li>상대 팀 요원이면 상대 팀 점수가 되고 차례가 끝나요.</li>
+      <li>암살자면 그 팀이 바로 져요.</li></ul>
+    <p>한 장 이상 열었다면 언제든 차례를 넘길 수 있어요.</p>
+    <h4>힌트 규칙</h4>
+    <ul><li>판에 있는 단어나 그 일부는 힌트로 쓸 수 없어요.</li><li>힌트를 줄 때 손짓, 표정, 말로 더 알려 주면 안 돼요.</li>
+      <li>숫자를 0이나 ∞로 주면 원하는 만큼 고를 수 있어요.</li></ul>
+    <p class="note">전자칠판 화면은 정답 지도 없이 단어판만 크게 보여 줘요. 반 전체가 할 때는 팀이 말로 정한 카드를 칠판에서 눌러 열 수 있어요.</p>
+    <div class="acts"><button class="primary" data-a="closeRules">닫기</button></div></div></div>`;
+}
+
+/* ===================== 이벤트 ===================== */
+document.addEventListener('input', e => {
+  if(e.target.id === 'clueWord') clueDraft.word = e.target.value;
+  if(e.target.id === 'wordsIn') wordsDraft = e.target.value;
+});
+document.addEventListener('change', e => { if(e.target.id === 'clueNum') clueDraft.num = e.target.value; });
+document.addEventListener('keydown', e => { if(e.target.id === 'clueWord' && e.key === 'Enter') sendClue(); });
+async function sendClue(){
+  const ok = await act('clue', {word: clueDraft.word, num: clueDraft.num});
+  if(ok){ clueDraft = {word:'', num:'1'}; }
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if(!el) return;
+  const a = el.dataset.a, d = el.dataset;
+  if(a === 'closeRulesBg'){ if(e.target === el){ showRules = false; renderModal(); } return; }
+  e.preventDefault(); e.stopPropagation();
+  const mp = S && P(S, me);
+  switch(a){
+    case 'rules': showRules = true; renderModal(); break;
+    case 'closeRules': showRules = false; renderModal(); break;
+    case 'home': goHome(); break;
+    case 'copy': navigator.clipboard && navigator.clipboard.writeText(d.link).then(()=>toast('입장 링크를 복사했어요'), ()=>toast(d.link)); break;
+    case 'seat': act('seat', {team: d.team, role: d.role}); break;
+    case 'kick': act('kick', {id: d.id}); break;
+    case 'shuffleTeams': act('shuffleTeams'); break;
+    case 'saveWords': act('words', {text: wordsDraft || ''}).then(ok => { if(ok) toast(wordsDraft ? '단어를 저장했어요' : '기본 단어로 돌아갔어요'); }); break;
+    case 'start': act('start'); break;
+    case 'toLobby': act('toLobby'); break;
+    case 'clue': sendClue(); break;
+    case 'pass': act('pass'); break;
+    case 'tap': {
+      const i = +d.i;
+      if(mp.role === 'board'){ armed = armed === i ? null : i; render(); }
+      else { const already = ((S.votes||{})[i]||[]).includes(me); act('vote', {i, off: already}); }
+      break;
+    }
+    case 'reveal': armed = null; act('reveal', {i: +d.i}); break;
+  }
+});
+
+$('#btnCreate').onclick = createRoom;
+$('#btnJoin').onclick = joinRoom;
+$('#codeIn').addEventListener('keydown', e => { if(e.key === 'Enter') joinRoom(); });
+$('#nameIn').value = lsGet('cnm_name') || '';
+if(QS.get('room')){ $('#codeIn').value = QS.get('room').toUpperCase(); if(DB && lsGet('cnm_name')) enterRoom(QS.get('room').toUpperCase()); }
+</script>
+</body>
+</html>
